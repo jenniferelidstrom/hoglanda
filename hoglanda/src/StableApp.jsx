@@ -350,6 +350,48 @@ function NotisCard({ userId }) {
     </div>
   )
 }
+function NotisReminderBanner({ userId }) {
+  const [state, setState] = useState('loading')
+  const [busy, setBusy] = useState(false)
+  const [hidden, setHidden] = useState(() => { try { return sessionStorage.getItem('notisBannerHidden') === '1' } catch { return false } })
+  useEffect(() => { getPushState().then(setState).catch(() => setState('off')) }, [])
+  if (hidden || state === 'loading' || state === 'on') return null
+  const iosNeedsInstall = state === 'unsupported' && isIOS() && !isStandalone()
+  if (state === 'unsupported' && !iosNeedsInstall) return null
+  async function enable() {
+    setBusy(true)
+    try { await enablePush(userId); setState('on') }
+    catch (e) {
+      const s = await getPushState().catch(() => 'off')
+      if (s === 'on') setState('on')
+      else if (typeof Notification !== 'undefined' && Notification.permission === 'denied') setState('denied')
+      else setState('off')
+    }
+    setBusy(false)
+  }
+  function later() { try { sessionStorage.setItem('notisBannerHidden', '1') } catch {} setHidden(true) }
+  return (
+    <div style={{ background:`linear-gradient(135deg, ${C.forest}, ${C.moss})`, color:C.straw, borderRadius:12, padding:'14px 16px', marginBottom:16, display:'flex', alignItems:'center', gap:12, flexWrap:'wrap' }}>
+      <span style={{ fontSize:'1.4rem' }}>🔔</span>
+      <div style={{ flex:'1 1 220px', minWidth:0 }}>
+        <div style={{ fontWeight:'bold', fontSize:'0.9rem', marginBottom:2 }}>Slå på notiser</div>
+        <div style={{ fontSize:'0.8rem', color:'rgba(247,242,232,0.9)', lineHeight:1.45 }}>
+          {state === 'denied'
+            ? 'Notiser är blockerade. Tillåt notiser för appen i telefonens/webbläsarens inställningar, så får du påminnelsen om dagboken kl 22.'
+            : iosNeedsInstall
+            ? 'Lägg först till appen på hemskärmen (dela-knappen → "Lägg till på hemskärmen") och öppna den därifrån – sen kan du slå på notiser.'
+            : 'Så att du får påminnelsen om dagboken kl 22 och andra notiser om dina hästar.'}
+        </div>
+      </div>
+      {state === 'off' && (
+        <button onClick={enable} disabled={busy} style={{ padding:'9px 16px', borderRadius:9, border:'none', background:C.straw, color:C.forest, fontFamily:'Georgia,serif', fontWeight:'bold', fontSize:'0.85rem', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1, whiteSpace:'nowrap' }}>
+          {busy ? 'Ett ögonblick…' : 'Aktivera'}
+        </button>
+      )}
+      <button onClick={later} style={{ padding:'6px 10px', borderRadius:8, border:'1px solid rgba(247,242,232,0.4)', background:'transparent', color:'rgba(247,242,232,0.85)', fontFamily:'Georgia,serif', fontSize:'0.78rem', cursor:'pointer', whiteSpace:'nowrap' }}>Senare</button>
+    </div>
+  )
+}
 function RiderPicker({ horseName, selected, onChange, riderConfig, readOnly }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
@@ -1073,6 +1115,7 @@ export default function StableApp({ session, role, onSignOut }) {
       </header>
 
       <main style={{ maxWidth:1200, margin:'0 auto', padding: isMobile ? '14px 12px' : '24px 16px' }}>
+        {!isAdmin && <NotisReminderBanner userId={userId} />}
 
         {tab === 'schema' && (
           <div>
