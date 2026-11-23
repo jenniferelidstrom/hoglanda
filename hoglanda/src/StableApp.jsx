@@ -392,6 +392,101 @@ function NotisReminderBanner({ userId }) {
     </div>
   )
 }
+function LastbilTab({ allLastbil, saveLastbil, userId, myName, isMobile }) {
+  const [offset, setOffset] = useState(0)
+  const [addDay, setAddDay] = useState(null)
+  const [from, setFrom] = useState('')
+  const [to, setTo] = useState('')
+  const [who, setWho] = useState('')
+  const [note, setNote] = useState('')
+  const [err, setErr] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  const base = new Date(TODAY_DATE + 'T12:00:00')
+  const dow = (base.getDay() + 6) % 7
+  const monday = new Date(base); monday.setDate(base.getDate() - dow + offset * 7)
+  const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(monday); d.setDate(monday.getDate() + i); return d })
+
+  function startAdd(ds) { setAddDay(ds); setFrom(''); setTo(''); setWho(''); setNote(''); setErr('') }
+  function overlaps(ds, f, t) {
+    return (allLastbil[ds] || []).some(b => f < b.to && b.from < t)
+  }
+  async function add(ds) {
+    setErr('')
+    if (!from || !to) { setErr('Ange både från- och till-tid.'); return }
+    if (to <= from) { setErr('Till-tiden måste vara efter från-tiden.'); return }
+    if (!who.trim()) { setErr('Fyll i vem som bokar.'); return }
+    if (overlaps(ds, from, to)) { setErr('Den tiden krockar med en befintlig bokning.'); return }
+    setBusy(true)
+    const booking = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), from, to, who: who.trim(), note: note.trim(), userId }
+    const list = [...(allLastbil[ds] || []), booking].sort((a, b) => a.from.localeCompare(b.from))
+    try { await saveLastbil({ ...allLastbil, [ds]: list }); setAddDay(null) }
+    catch (e) { setErr('Kunde inte spara: ' + (e?.message || e)) }
+    setBusy(false)
+  }
+  async function remove(ds, id) {
+    const list = (allLastbil[ds] || []).filter(b => b.id !== id)
+    const next = { ...allLastbil }
+    if (list.length) next[ds] = list; else delete next[ds]
+    await saveLastbil(next)
+  }
+
+  const inp = { fontFamily: 'Georgia,serif', fontSize: '0.88rem', padding: '7px 9px', borderRadius: 7, border: '1px solid ' + C.sage, background: '#fff', color: C.bark }
+  const nameBtn = (active) => ({ padding: '6px 12px', borderRadius: 7, border: '1.5px solid ' + (active ? C.moss : C.parchment), background: active ? '#e8f5e8' : '#fff', color: active ? C.forest : C.bark, fontFamily: 'Georgia,serif', fontSize: '0.82rem', fontWeight: active ? 'bold' : 'normal', cursor: 'pointer' })
+
+  return (
+    <div>
+      <SectionTitle icon="🚚" title="Lastbil – bokning" sub="Boka tider så den inte dubbelbokas" />
+      <WeekNav info={weekLabel(monday)} isNow={offset === 0} onPrev={() => setOffset(o => o - 1)} onNext={() => setOffset(o => o + 1)} />
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 12 }}>
+        {days.map((d, i) => {
+          const ds = localDateStr(d)
+          const list = (allLastbil[ds] || []).slice().sort((a, b) => a.from.localeCompare(b.from))
+          const isToday = ds === TODAY_DATE
+          const adding = addDay === ds
+          return (
+            <div key={ds} style={{ background: '#fff', border: '1.5px solid ' + (isToday ? C.moss : C.parchment), borderRadius: 12, padding: '12px 14px' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: (list.length || adding) ? 10 : 0 }}>
+                <div style={{ fontFamily: 'Georgia,serif', fontWeight: 'bold', color: C.bark, fontSize: '0.95rem' }}>
+                  {isToday && <span style={{ color: C.moss }}>• </span>}{DAGAR[i]} <span style={{ color: C.muted, fontWeight: 'normal', fontSize: '0.8rem' }}>{d.getDate()} {MONTHS_SHORT[d.getMonth()]}</span>
+                </div>
+                {!adding && <button onClick={() => startAdd(ds)} style={{ padding: '7px 14px', borderRadius: 8, border: 'none', background: `linear-gradient(135deg, ${C.forest}, ${C.moss})`, color: C.straw, fontFamily: 'Georgia,serif', fontSize: '0.8rem', fontWeight: 'bold', cursor: 'pointer' }}>+ Boka tid</button>}
+              </div>
+              {list.length === 0 && !adding && <div style={{ color: C.muted, fontSize: '0.8rem', fontStyle: 'italic' }}>Inga bokningar</div>}
+              {list.map(b => (
+                <div key={b.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: C.cream, borderRadius: 8, padding: '8px 11px', marginBottom: 6 }}>
+                  <div style={{ fontSize: '0.86rem', color: C.bark }}>
+                    <b>{b.from}–{b.to}</b> &nbsp;{b.who}{b.note ? <span style={{ color: C.muted }}> · {b.note}</span> : null}
+                  </div>
+                  <button onClick={() => remove(ds, b.id)} title="Ta bort" style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '0.95rem' }}>🗑️</button>
+                </div>
+              ))}
+              {adding && (
+                <div style={{ marginTop: 8, background: C.parchment, borderRadius: 9, padding: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <label style={{ fontSize: '0.82rem', color: C.bark, display: 'flex', alignItems: 'center', gap: 6 }}>Från <input type="time" value={from} onChange={e => setFrom(e.target.value)} style={inp} /></label>
+                    <label style={{ fontSize: '0.82rem', color: C.bark, display: 'flex', alignItems: 'center', gap: 6 }}>Till <input type="time" value={to} onChange={e => setTo(e.target.value)} style={inp} /></label>
+                  </div>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <span style={{ fontSize: '0.82rem', color: C.bark }}>Vem:</span>
+                    {['Jennifer', 'Linnea'].map(n => <button key={n} onClick={() => setWho(n)} style={nameBtn(who === n)}>{n}</button>)}
+                    <input placeholder="eller skriv namn" value={['Jennifer', 'Linnea'].includes(who) ? '' : who} onChange={e => setWho(e.target.value)} style={{ ...inp, flex: '1 1 120px', minWidth: 90 }} />
+                  </div>
+                  <input placeholder="Ärende (valfritt)" value={note} onChange={e => setNote(e.target.value)} style={{ ...inp, width: '100%' }} />
+                  {err && <div style={{ color: '#b23b2e', fontSize: '0.8rem', fontWeight: 'bold' }}>{err}</div>}
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <button onClick={() => add(ds)} disabled={busy} style={{ padding: '9px 18px', borderRadius: 8, border: 'none', background: `linear-gradient(135deg, ${C.forest}, ${C.moss})`, color: C.straw, fontFamily: 'Georgia,serif', fontSize: '0.85rem', fontWeight: 'bold', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>{busy ? 'Sparar…' : 'Boka'}</button>
+                    <button onClick={() => setAddDay(null)} style={{ padding: '9px 16px', borderRadius: 8, border: '1px solid ' + C.sage, background: '#fff', color: C.bark, fontFamily: 'Georgia,serif', fontSize: '0.85rem', cursor: 'pointer' }}>Avbryt</button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
 function RiderPicker({ horseName, selected, onChange, riderConfig, readOnly }) {
   const [open, setOpen] = useState(false)
   const ref = useRef(null)
@@ -507,6 +602,7 @@ export default function StableApp({ session, role, onSignOut }) {
   const now = stockholmNowDate()
   const [paddockMonth, setPaddockMonth] = useState({ year: now.getFullYear(), month: now.getMonth() })
   const [allPaddock, setAllPaddock] = useState({})
+  const [allLastbil, setAllLastbil] = useState({})
   const curMK = monthKey(paddockMonth.year, paddockMonth.month)
   const paddockGrid = allPaddock[curMK] || {}
 
@@ -598,6 +694,7 @@ export default function StableApp({ session, role, onSignOut }) {
       if (row.key === 'schemaSeason') setSchemaSeason(SCHEMA_SEASONS[row.value] ? row.value : 'vinter')
       if (row.key === 'allActs') setAllActs(row.value)
       if (row.key === 'allPaddock') setAllPaddock(row.value)
+      if (row.key === 'allLastbil') setAllLastbil(row.value || {})
       if (row.key === 'allInbetning') setAllInbetning(row.value || {})
       if (row.key === 'inbetningEnabled') setInbetningEnabled(!!row.value)
       if (row.key === 'hagarAssignments') setHagarAssignments(row.value || {})
@@ -820,6 +917,8 @@ export default function StableApp({ session, role, onSignOut }) {
     setAllPaddock(np); await saveKey('allPaddock', np); clearSelection()
   }
 
+  async function saveLastbil(next) { setAllLastbil(next); await saveKey('allLastbil', next) }
+
   // ---- Inbetningshagar ----
   function goInbMonth(delta) {
     setInbetningMonth(prev => {
@@ -1038,6 +1137,7 @@ export default function StableApp({ session, role, onSignOut }) {
     { id:'aktivitet', label:'Aktiviteter', icon:'🐎' },
     { id:'dagbok',    label:'Dagbok',      icon:'📓' },
     { id:'paddock',   label:'Paddock',     icon:'🏟️' },
+    { id:'lastbil',   label:'Lastbil',     icon:'🚚', adminOnly: true },
     { id:'inbetning', label:'Inbetningshagar', icon:'🌲', requireInbetning: true },
     { id:'hagar',     label:'Hagar',       icon:'🐴', requireHagar: true },
     { id:'foder',     label:foderLabel,    icon:'🍽️' },
@@ -1726,6 +1826,7 @@ export default function StableApp({ session, role, onSignOut }) {
           </div>
         )}
 
+        {tab === 'lastbil' && <LastbilTab allLastbil={allLastbil} saveLastbil={saveLastbil} userId={userId} myName={myName} isMobile={isMobile} />}
         {tab === 'paddock' && (
           <div>
             <SectionTitle icon="🏟️" title="Paddockbokning" sub={isMobile ? 'Tryck för att markera tidsfält' : 'Klicka och dra – grön = ok att rida bredvid, röd = ensam'} />
