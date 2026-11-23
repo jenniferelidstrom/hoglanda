@@ -395,6 +395,7 @@ function NotisReminderBanner({ userId }) {
 function LastbilTab({ allLastbil, saveLastbil, userId, myName, isMobile }) {
   const [offset, setOffset] = useState(0)
   const [addDay, setAddDay] = useState(null)
+  const [editId, setEditId] = useState(null)
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [who, setWho] = useState('')
@@ -407,21 +408,29 @@ function LastbilTab({ allLastbil, saveLastbil, userId, myName, isMobile }) {
   const monday = new Date(base); monday.setDate(base.getDate() - dow + offset * 7)
   const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(monday); d.setDate(monday.getDate() + i); return d })
 
-  function startAdd(ds) { setAddDay(ds); setFrom(''); setTo(''); setWho(''); setNote(''); setErr('') }
-  function overlaps(ds, f, t) {
-    return (allLastbil[ds] || []).some(b => f < b.to && b.from < t)
+  function startAdd(ds) { setAddDay(ds); setEditId(null); setFrom(''); setTo(''); setWho(''); setNote(''); setErr('') }
+  function startEdit(ds, b) { setAddDay(ds); setEditId(b.id); setFrom(b.from); setTo(b.to); setWho(b.who); setNote(b.note || ''); setErr('') }
+  function cancelForm() { setAddDay(null); setEditId(null); setErr('') }
+  function overlaps(ds, f, t, exceptId) {
+    return (allLastbil[ds] || []).some(b => b.id !== exceptId && f < b.to && b.from < t)
   }
-  async function add(ds) {
+  async function save(ds) {
     setErr('')
     if (!from || !to) { setErr('Ange både från- och till-tid.'); return }
     if (to <= from) { setErr('Till-tiden måste vara efter från-tiden.'); return }
     if (!who.trim()) { setErr('Fyll i vem som bokar.'); return }
     if (!note.trim()) { setErr('Skriv vad lastbilen ska användas till (ärende).'); return }
-    if (overlaps(ds, from, to)) { setErr('Den tiden krockar med en befintlig bokning.'); return }
+    if (overlaps(ds, from, to, editId)) { setErr('Den tiden krockar med en befintlig bokning.'); return }
     setBusy(true)
-    const booking = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), from, to, who: who.trim(), note: note.trim(), userId }
-    const list = [...(allLastbil[ds] || []), booking].sort((a, b) => a.from.localeCompare(b.from))
-    try { await saveLastbil({ ...allLastbil, [ds]: list }); setAddDay(null) }
+    let list
+    if (editId) {
+      list = (allLastbil[ds] || []).map(b => b.id === editId ? { ...b, from, to, who: who.trim(), note: note.trim() } : b)
+    } else {
+      const booking = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), from, to, who: who.trim(), note: note.trim(), userId }
+      list = [...(allLastbil[ds] || []), booking]
+    }
+    list = list.slice().sort((a, b) => a.from.localeCompare(b.from))
+    try { await saveLastbil({ ...allLastbil, [ds]: list }); setAddDay(null); setEditId(null) }
     catch (e) { setErr('Kunde inte spara: ' + (e?.message || e)) }
     setBusy(false)
   }
@@ -455,12 +464,17 @@ function LastbilTab({ allLastbil, saveLastbil, userId, myName, isMobile }) {
               </div>
               {list.length === 0 && !adding && <div style={{ color: C.muted, fontSize: '0.8rem', fontStyle: 'italic' }}>Inga bokningar</div>}
               {list.map(b => (
+                (adding && editId === b.id) ? null : (
                 <div key={b.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, background: C.cream, borderRadius: 8, padding: '8px 11px', marginBottom: 6 }}>
                   <div style={{ fontSize: '0.86rem', color: C.bark }}>
                     <b>{b.from}–{b.to}</b> &nbsp;{b.who}{b.note ? <span style={{ color: C.muted }}> · {b.note}</span> : null}
                   </div>
-                  <button onClick={() => remove(ds, b.id)} title="Ta bort" style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '0.95rem' }}>🗑️</button>
+                  <div style={{ display: 'flex', gap: 4, flex: '0 0 auto' }}>
+                    <button onClick={() => startEdit(ds, b)} title="Ändra" style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '0.95rem' }}>✏️</button>
+                    <button onClick={() => remove(ds, b.id)} title="Ta bort" style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontSize: '0.95rem' }}>🗑️</button>
+                  </div>
                 </div>
+                )
               ))}
               {adding && (
                 <div style={{ marginTop: 8, background: C.parchment, borderRadius: 9, padding: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
@@ -476,8 +490,8 @@ function LastbilTab({ allLastbil, saveLastbil, userId, myName, isMobile }) {
                   <input placeholder="Ärende – vad ska lastbilen användas till?" value={note} onChange={e => setNote(e.target.value)} style={{ ...inp, width: '100%' }} />
                   {err && <div style={{ color: '#b23b2e', fontSize: '0.8rem', fontWeight: 'bold' }}>{err}</div>}
                   <div style={{ display: 'flex', gap: 8 }}>
-                    <button onClick={() => add(ds)} disabled={busy} style={{ padding: '9px 18px', borderRadius: 8, border: 'none', background: `linear-gradient(135deg, ${C.forest}, ${C.moss})`, color: C.straw, fontFamily: 'Georgia,serif', fontSize: '0.85rem', fontWeight: 'bold', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>{busy ? 'Sparar…' : 'Boka'}</button>
-                    <button onClick={() => setAddDay(null)} style={{ padding: '9px 16px', borderRadius: 8, border: '1px solid ' + C.sage, background: '#fff', color: C.bark, fontFamily: 'Georgia,serif', fontSize: '0.85rem', cursor: 'pointer' }}>Avbryt</button>
+                    <button onClick={() => save(ds)} disabled={busy} style={{ padding: '9px 18px', borderRadius: 8, border: 'none', background: `linear-gradient(135deg, ${C.forest}, ${C.moss})`, color: C.straw, fontFamily: 'Georgia,serif', fontSize: '0.85rem', fontWeight: 'bold', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>{busy ? 'Sparar…' : (editId ? 'Spara' : 'Boka')}</button>
+                    <button onClick={cancelForm} style={{ padding: '9px 16px', borderRadius: 8, border: '1px solid ' + C.sage, background: '#fff', color: C.bark, fontFamily: 'Georgia,serif', fontSize: '0.85rem', cursor: 'pointer' }}>Avbryt</button>
                   </div>
                 </div>
               )}
