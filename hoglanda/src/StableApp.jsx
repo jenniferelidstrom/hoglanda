@@ -416,6 +416,7 @@ function LastbilTab({ allLastbil, saveLastbil, userId, myName, isMobile }) {
     if (!from || !to) { setErr('Ange både från- och till-tid.'); return }
     if (to <= from) { setErr('Till-tiden måste vara efter från-tiden.'); return }
     if (!who.trim()) { setErr('Fyll i vem som bokar.'); return }
+    if (!note.trim()) { setErr('Skriv vad lastbilen ska användas till (ärende).'); return }
     if (overlaps(ds, from, to)) { setErr('Den tiden krockar med en befintlig bokning.'); return }
     setBusy(true)
     const booking = { id: Date.now() + '-' + Math.random().toString(36).slice(2, 7), from, to, who: who.trim(), note: note.trim(), userId }
@@ -464,15 +465,15 @@ function LastbilTab({ allLastbil, saveLastbil, userId, myName, isMobile }) {
               {adding && (
                 <div style={{ marginTop: 8, background: C.parchment, borderRadius: 9, padding: 12, display: 'flex', flexDirection: 'column', gap: 9 }}>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                    <label style={{ fontSize: '0.82rem', color: C.bark, display: 'flex', alignItems: 'center', gap: 6 }}>Från <input type="time" value={from} onChange={e => setFrom(e.target.value)} style={inp} /></label>
-                    <label style={{ fontSize: '0.82rem', color: C.bark, display: 'flex', alignItems: 'center', gap: 6 }}>Till <input type="time" value={to} onChange={e => setTo(e.target.value)} style={inp} /></label>
+                    <label style={{ fontSize: '0.82rem', color: C.bark, display: 'flex', alignItems: 'center', gap: 6 }}>Från <input type="time" step="300" value={from} onChange={e => setFrom(e.target.value)} style={inp} /></label>
+                    <label style={{ fontSize: '0.82rem', color: C.bark, display: 'flex', alignItems: 'center', gap: 6 }}>Till <input type="time" step="300" value={to} onChange={e => setTo(e.target.value)} style={inp} /></label>
                   </div>
                   <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                     <span style={{ fontSize: '0.82rem', color: C.bark }}>Vem:</span>
                     {['Jennifer', 'Linnea'].map(n => <button key={n} onClick={() => setWho(n)} style={nameBtn(who === n)}>{n}</button>)}
                     <input placeholder="eller skriv namn" value={['Jennifer', 'Linnea'].includes(who) ? '' : who} onChange={e => setWho(e.target.value)} style={{ ...inp, flex: '1 1 120px', minWidth: 90 }} />
                   </div>
-                  <input placeholder="Ärende (valfritt)" value={note} onChange={e => setNote(e.target.value)} style={{ ...inp, width: '100%' }} />
+                  <input placeholder="Ärende – vad ska lastbilen användas till?" value={note} onChange={e => setNote(e.target.value)} style={{ ...inp, width: '100%' }} />
                   {err && <div style={{ color: '#b23b2e', fontSize: '0.8rem', fontWeight: 'bold' }}>{err}</div>}
                   <div style={{ display: 'flex', gap: 8 }}>
                     <button onClick={() => add(ds)} disabled={busy} style={{ padding: '9px 18px', borderRadius: 8, border: 'none', background: `linear-gradient(135deg, ${C.forest}, ${C.moss})`, color: C.straw, fontFamily: 'Georgia,serif', fontSize: '0.85rem', fontWeight: 'bold', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}>{busy ? 'Sparar…' : 'Boka'}</button>
