@@ -72,8 +72,9 @@ export default function Login() {
                   <span style={{ fontSize: '0.82rem', color: C.muted, fontFamily: 'Georgia,serif' }}>Kom ihåg mig</span>
                 </div>
                 {error && <p style={{ color: '#d9534f', fontSize: '0.85rem', marginBottom: 12, textAlign: 'center' }}>{error}</p>}
-                <button type="submit" aria-label="Logga in" style={{ position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', border: 0 }} />
-                {loading && <p style={{ color: C.moss, fontSize: '0.9rem', textAlign: 'center', margin: 0, fontFamily: 'Georgia,serif' }}>Loggar in…</p>}
+                <button type="submit" disabled={loading} style={{ width: '100%', padding: '13px', borderRadius: 10, border: 'none', background: `linear-gradient(135deg, ${C.forest}, ${C.moss})`, color: C.straw, fontFamily: 'Georgia,serif', fontSize: '1rem', fontWeight: 'bold', cursor: loading ? 'default' : 'pointer', opacity: loading ? 0.7 : 1 }}>
+                  {loading ? 'Loggar in…' : 'Logga in'}
+                </button>
               </form>
               <button onClick={() => { setMode('forgot'); setError('') }} style={{ marginTop: 14, background: 'none', border: 'none', color: C.muted, fontSize: '0.82rem', cursor: 'pointer', width: '100%', textAlign: 'center', fontFamily: 'Georgia,serif' }}>
                 Glömt lösenordet?
