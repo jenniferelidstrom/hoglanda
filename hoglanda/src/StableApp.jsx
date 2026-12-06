@@ -145,6 +145,35 @@ function getDaysInMonth(year, month) {
   return days
 }
 function monthKey(year, month) { return year + '-' + String(month+1).padStart(2,'0') }
+
+// Håll period-nycklade blobbar små: behåll bara nycklar inom ett rullande
+// fönster runt idag. Nycklar är 'YYYY-MM-DD' (vecka/dag) eller 'YYYY-MM' (månad).
+// Okända nycklar behålls alltid (säkert). Minskar Disk IO: varje spar skriver
+// en liten rad i stället för att skriva om hela historiken.
+function periodBounds(backDays, fwdDays) {
+  const base = new Date(TODAY_DATE + 'T12:00:00')
+  const lo = new Date(base); lo.setDate(lo.getDate() - backDays)
+  const hi = new Date(base); hi.setDate(hi.getDate() + fwdDays)
+  return { lo: localDateStr(lo), hi: localDateStr(hi) }
+}
+function trimPeriods(obj, backDays, fwdDays) {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return obj
+  const { lo, hi } = periodBounds(backDays, fwdDays)
+  const out = {}
+  for (const k of Object.keys(obj)) {
+    if (!/^\d{4}-\d{2}(-\d{2})?$/.test(k)) { out[k] = obj[k]; continue }
+    const loc = k.length === 7 ? lo.slice(0, 7) : lo
+    const hic = k.length === 7 ? hi.slice(0, 7) : hi
+    if (k >= loc && k <= hic) out[k] = obj[k]
+  }
+  return out
+}
+// Blobbar som växer över tid, och fönstret (dagar bak, dagar fram) de kapas till.
+const TRIM_KEYS = {
+  allScheds: [180, 400], allActs: [180, 400],
+  allPaddock: [180, 400], allInbetning: [180, 400],
+  allLastbil: [180, 400],
+}
 function dateKey(d) { return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0') }
 function emptySchedule() {
   const s = {}; DAGAR.forEach(d => { s[d] = {}; PASS.forEach(p => { s[d][p] = [] }) }); return s
@@ -802,8 +831,12 @@ export default function StableApp({ session, role, onSignOut }) {
   async function saveKey(key, value) {
     if (savedTimerRef.current) { clearTimeout(savedTimerRef.current); savedTimerRef.current = null }
     setSaveStatus('saving')
+    // Växande period-blobbar: spara bara ett rullande fönster så raden hålls
+    // liten (mindre Disk IO). Minnet behåller det som redan laddats.
+    const cfg = TRIM_KEYS[key]
+    const toSave = cfg ? trimPeriods(value, cfg[0], cfg[1]) : value
     try {
-      const { error } = await supabase.from('app_data').upsert({ key, value }, { onConflict: 'key' })
+      const { error } = await supabase.from('app_data').upsert({ key, value: toSave }, { onConflict: 'key' })
       if (error) throw error
       setSaveStatus('saved')
       savedTimerRef.current = setTimeout(() => setSaveStatus('idle'), 2000)
