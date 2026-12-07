@@ -1,7 +1,7 @@
--- Schemalägg dagbok-reminder kl 22 svensk tid.
+-- Schemalägg dagbok-reminder kl 21 svensk tid.
 -- Körs i Supabase SQL Editor. pg_cron schemalägger i UTC, så vi kör både
--- 20:00 och 21:00 UTC – edge-funktionen släpper bara igenom det anrop som
--- råkar vara kl 22 i svensk tid (hanterar sommar-/vintertid automatiskt).
+-- 19:00 och 20:00 UTC – edge-funktionen släpper bara igenom det anrop som
+-- råkar vara kl 21 i svensk tid (hanterar sommar-/vintertid automatiskt).
 
 -- 1) Aktivera tillägg (ofarligt att köra igen)
 create extension if not exists pg_cron;
@@ -11,10 +11,10 @@ create extension if not exists pg_net;
 select cron.unschedule('dagbok-reminder-a') where exists (select 1 from cron.job where jobname = 'dagbok-reminder-a');
 select cron.unschedule('dagbok-reminder-b') where exists (select 1 from cron.job where jobname = 'dagbok-reminder-b');
 
--- 3) Schemalägg (20:00 och 21:00 UTC varje dag)
+-- 3) Schemalägg (19:00 och 20:00 UTC varje dag)
 select cron.schedule(
   'dagbok-reminder-a',
-  '0 20 * * *',
+  '0 19 * * *',
   $CRON$
     select net.http_post(
       url := 'https://vzuocuhthbuyeiwtjmvg.supabase.co/functions/v1/dagbok-reminder',
@@ -26,7 +26,7 @@ select cron.schedule(
 
 select cron.schedule(
   'dagbok-reminder-b',
-  '0 21 * * *',
+  '0 20 * * *',
   $CRON$
     select net.http_post(
       url := 'https://vzuocuhthbuyeiwtjmvg.supabase.co/functions/v1/dagbok-reminder',

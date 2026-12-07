@@ -1,5 +1,5 @@
 // Supabase Edge Function: dagbok-reminder
-// Körs av ett schemalagt jobb (pg_cron) och påminner medryttare kl 22 (svensk tid)
+// Körs av ett schemalagt jobb (pg_cron) och påminner medryttare kl 21 (svensk tid)
 // om deras häst saknar dagboksanteckning för dagen.
 //
 // Logik: hitta alla hästar i user_horses som INTE har någon rad i dagbok med
@@ -32,8 +32,8 @@ Deno.serve(async (req) => {
       return json({ error: 'fel hemlighet' }, 401)
     }
 
-    // Kör bara kl 22 svensk tid. pg_cron schemaläggs i UTC (20:00 + 21:00) så att
-    // ett av anropen alltid träffar kl 22 oavsett sommar-/vintertid – detta släpper
+    // Kör bara kl 21 svensk tid. pg_cron schemaläggs i UTC (19:00 + 20:00) så att
+    // ett av anropen alltid träffar kl 21 oavsett sommar-/vintertid – detta släpper
     // bara igenom det rätta.
     const now = new Date()
     const hour = Number(
@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
     )
     // ?force=1 hoppar över tidskontrollen – för att testa funktionen när som helst.
     const force = new URL(req.url).searchParams.get('force') === '1'
-    if (!force && hour !== 22) return json({ skipped: 'inte kl 22 svensk tid', hour })
+    if (!force && hour !== 21) return json({ skipped: 'inte kl 21 svensk tid', hour })
 
     // Dagens datum i svensk tid, format YYYY-MM-DD (sv-SE ger just det).
     const today = new Intl.DateTimeFormat('sv-SE', {

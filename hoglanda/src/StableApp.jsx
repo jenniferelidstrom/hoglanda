@@ -96,6 +96,8 @@ const INITIAL_HORSES = [
   { name:'Spotty',  riders:[] },
 ]
 const ACTIVITY_HORSE_ORDER = ['Hippo','Charina','Calle','Joker','Skye','Maggan','Dazzler','Storm','Mini','Sune','Lova','Celma','Fafnir','Selma','Spotty']
+// Per-konto: hästar som ska ligga överst i aktivitetsvyn (påverkar bara det kontot).
+const ACTIVITY_TOP_BY_EMAIL = { 'jenniferelidstrom@gmail.com': ['Sune','Lova'] }
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(window.innerWidth < 640)
@@ -688,6 +690,9 @@ export default function StableApp({ session, role, onSignOut }) {
   const [hoFilterHorses, setHoFilterHorses] = useState([])
   const [foderFilterHorses, setFoderFilterHorses] = useState([])
   const [actFilterHorses, setActFilterHorses] = useState([])
+  const [pubHorses, setPubHorses] = useState([])
+  const [pubBusy, setPubBusy] = useState(false)
+  const [pubMsg, setPubMsg] = useState('')
   const [hagarFilterHorses, setHagarFilterHorses] = useState([])
 
   const [dagbokEntries, setDagbokEntries] = useState([])
@@ -883,6 +888,22 @@ export default function StableApp({ session, role, onSignOut }) {
     const row = week[horse] || {}; const cell = row[dag] || { text:'', ansvarig:'' }
     const ns = { ...allActs, [actKey]: { ...week, [horse]: { ...row, [dag]: { ...cell, [field]: val } } } }
     setAllActs(ns); await saveKey('allActs', ns)
+  }
+  async function publiceraAktivitet() {
+    if (pubHorses.length === 0) return
+    setPubBusy(true); setPubMsg('')
+    try {
+      const { data, error } = await supabase.functions.invoke('publicera-aktivitet', { body: { horses: pubHorses } })
+      if (error) throw error
+      if (data && data.error) throw new Error(data.error)
+      const n = data?.sent ?? 0
+      setPubMsg(`✓ Skickat (${n} ${n === 1 ? 'notis' : 'notiser'})`)
+      setTimeout(() => setPubMsg(''), 6000)
+    } catch (e) {
+      setPubMsg('Kunde inte publicera: ' + (e?.message || e))
+      setTimeout(() => setPubMsg(''), 8000)
+    }
+    setPubBusy(false)
   }
 
   async function updateFoder(horse, meal, col, val) {
@@ -1636,10 +1657,23 @@ export default function StableApp({ session, role, onSignOut }) {
                 <HorseDropdown label="Hästar" horses={[...ACTIVITY_HORSE_ORDER.filter(h => visibleHorsesAct.includes(h)), ...visibleHorsesAct.filter(h => !ACTIVITY_HORSE_ORDER.includes(h))]} selected={actFilterHorses} onChange={setActFilterHorses} />
               </div>
             )}
+            {isAdmin && (
+              <div style={{ background:'#fff', borderRadius:12, padding:'14px 18px', border:'1.5px solid '+C.straw, marginBottom:16 }}>
+                <div style={{ fontSize:'0.78rem', color:C.muted, marginBottom:8, fontWeight:'bold', textTransform:'uppercase' }}>📣 Publicera & notisera</div>
+                <HorseDropdown label="Välj hästar att notisera" horses={[...ACTIVITY_HORSE_ORDER.filter(h => visibleHorsesAct.includes(h)), ...visibleHorsesAct.filter(h => !ACTIVITY_HORSE_ORDER.includes(h))]} selected={pubHorses} onChange={setPubHorses} />
+                <div style={{ display:'flex', alignItems:'center', gap:12, marginTop:10, flexWrap:'wrap' }}>
+                  <button onClick={publiceraAktivitet} disabled={pubBusy || pubHorses.length === 0} style={{ padding:'9px 20px', borderRadius:8, border:'none', background: pubHorses.length === 0 ? C.muted : `linear-gradient(135deg, ${C.forest}, ${C.moss})`, color:C.straw, fontFamily:'Georgia,serif', fontWeight:'bold', fontSize:'0.9rem', cursor: (pubBusy || pubHorses.length === 0) ? 'default' : 'pointer', opacity: pubBusy ? 0.6 : 1 }}>{pubBusy ? 'Publicerar…' : 'Publicera'}</button>
+                  {pubMsg && <span style={{ fontSize:'0.82rem', fontWeight:'bold', color: pubMsg.startsWith('✓') ? C.moss : '#b23b2e' }}>{pubMsg}</span>}
+                </div>
+                <div style={{ fontSize:'0.72rem', color:C.muted, marginTop:6 }}>Skickar en push till medryttarna för de valda hästarna om att veckans aktiviteter är publicerade.</div>
+              </div>
+            )}
             {(() => {
               const orderedHorses = ACTIVITY_HORSE_ORDER.filter(h => visibleHorsesAct.includes(h))
               const extraHorses = visibleHorsesAct.filter(h => !ACTIVITY_HORSE_ORDER.includes(h))
-              const allActivityHorses = [...orderedHorses, ...extraHorses]
+              const baseHorses = [...orderedHorses, ...extraHorses]
+              const topHorses = (ACTIVITY_TOP_BY_EMAIL[(userEmail || '').toLowerCase()] || []).filter(h => baseHorses.includes(h))
+              const allActivityHorses = [...topHorses, ...baseHorses.filter(h => !topHorses.includes(h))]
               const displayHorses = !isAdmin && userHorses ? allActivityHorses.filter(h => userHorses.includes(h)) : actFilterHorses.length > 0 ? allActivityHorses.filter(h => actFilterHorses.includes(h)) : allActivityHorses
               return isMobile ? (
                 <div style={{ display:'flex', flexDirection:'column', gap:10 }}>
